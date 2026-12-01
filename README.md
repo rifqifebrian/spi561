@@ -98,6 +98,13 @@ names, e.g. `output/mys_sitc1_export_share_1966_1995.png`:
 Rscript scripts/export_section_lines.R 1966 1995 share
 ```
 
+A fourth argument picks the countries, and the chart argument can name both
+charts (export value lines are orange, export share lines blue):
+
+```
+Rscript scripts/export_section_lines.R 1966 1990 value,share Malaysia
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```

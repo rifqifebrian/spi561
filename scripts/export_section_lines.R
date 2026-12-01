@@ -36,8 +36,10 @@ first_year <- 1964
 last_year  <- 2024
 charts     <- c("value", "share")   # which charts to draw
 
-# Optional command-line arguments: first year, last year, and which chart, e.g.
+# Optional command-line arguments: first year, last year, which charts
+# ("value", "share" or "value,share") and which countries, e.g.
 #   Rscript scripts/export_section_lines.R 1966 1995 share
+#   Rscript scripts/export_section_lines.R 1966 1990 value,share Malaysia
 # For a period other than the default, the years are added to the file names
 # (e.g. output/mys_sitc1_export_share_1966_1995.png).
 args <- commandArgs(trailingOnly = TRUE)
@@ -47,9 +49,13 @@ if (length(args) >= 2) {
   last_year   <- as.integer(args[2])
   file_suffix <- sprintf("_%d_%d", first_year, last_year)
 }
-if (length(args) >= 3) charts <- args[3]
+if (length(args) >= 3) charts <- strsplit(args[3], ",")[[1]]
+if (length(args) >= 4) {
+  countries <- countries %>% filter(country %in% strsplit(args[4], ",")[[1]])
+}
 
-line_colour    <- "#2a78d6"   # the highlighted section
+value_colour   <- "#eb6834"   # orange: line in the export value chart
+share_colour   <- "#2a78d6"   # blue: highlighted section in the share chart
 context_colour <- "#d6d5d0"   # the other nine sections, in the background
 text_colour    <- "#52514e"
 
@@ -118,11 +124,11 @@ save_chart <- function(plot, file_stem) {
 # and a shared axis would flatten the small ones.
 value_chart <- function(sections, country) {
   ggplot(sections, aes(x = year, y = value_bn)) +
-    geom_line(colour = line_colour, linewidth = 0.7) +
+    geom_line(colour = value_colour, linewidth = 0.7) +
     facet_wrap(~ panel, ncol = 2, scales = "free_y",
                labeller = label_wrap_gen(width = 50)) +
     year_axis +
-    scale_y_continuous(labels = scales::label_comma(accuracy = 0.1),
+    scale_y_continuous(labels = scales::label_comma(),  # decimals chosen per panel
                        limits = c(0, NA),
                        expand = expansion(mult = c(0, 0.08))) +
     labs(title    = sprintf("%s: exports by SITC section, %d-%d",
@@ -147,7 +153,7 @@ share_chart <- function(sections, country) {
     geom_line(data = background,
               aes(group = other_section),
               colour = context_colour, linewidth = 0.35) +
-    geom_line(colour = line_colour, linewidth = 0.8) +
+    geom_line(colour = share_colour, linewidth = 0.8) +
     facet_wrap(~ panel, ncol = 2,
                labeller = label_wrap_gen(width = 50)) +
     year_axis +
