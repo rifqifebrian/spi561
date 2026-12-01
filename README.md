@@ -90,6 +90,14 @@ or `idn_`), two small-multiple line charts with one panel per section:
 Add a row to the `countries` table at the top of the script to chart another
 country.
 
+To chart a shorter period, give the first and last year (and optionally
+`share` or `value` to draw only that chart). The years are added to the file
+names, e.g. `output/mys_sitc1_export_share_1966_1995.png`:
+
+```
+Rscript scripts/export_section_lines.R 1966 1995 share
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```

@@ -34,6 +34,20 @@ names_file <- "data/sitc2_names.csv"
 
 first_year <- 1964
 last_year  <- 2024
+charts     <- c("value", "share")   # which charts to draw
+
+# Optional command-line arguments: first year, last year, and which chart, e.g.
+#   Rscript scripts/export_section_lines.R 1966 1995 share
+# For a period other than the default, the years are added to the file names
+# (e.g. output/mys_sitc1_export_share_1966_1995.png).
+args <- commandArgs(trailingOnly = TRUE)
+file_suffix <- ""
+if (length(args) >= 2) {
+  first_year  <- as.integer(args[1])
+  last_year   <- as.integer(args[2])
+  file_suffix <- sprintf("_%d_%d", first_year, last_year)
+}
+if (length(args) >= 3) charts <- args[3]
 
 line_colour    <- "#2a78d6"   # the highlighted section
 context_colour <- "#d6d5d0"   # the other nine sections, in the background
@@ -83,7 +97,7 @@ chart_theme <- theme_minimal(base_size = 10) +
     plot.background    = element_rect(fill = "white", colour = NA)
   )
 
-year_axis <- scale_x_continuous(breaks = seq(1970, 2020, by = 10),
+year_axis <- scale_x_continuous(breaks = scales::breaks_pretty(6),  # 10-year steps, or 5 for a short period
                                 expand = expansion(mult = 0.02))
 
 source_note <- paste0(
@@ -156,9 +170,14 @@ for (i in seq_len(nrow(countries))) {
   stem     <- countries$output_stem[i]
   sections <- read_sections(countries$input_file[i])
 
-  save_chart(value_chart(sections, country), paste0(stem, "export_value"))
-  save_chart(share_chart(sections, country), paste0(stem, "export_share"))
-
-  cat(country, ": wrote ", stem, "export_value and ", stem, "export_share",
-      " (.png and .pdf)\n", sep = "")
+  if ("value" %in% charts) {
+    file_stem <- paste0(stem, "export_value", file_suffix)
+    save_chart(value_chart(sections, country), file_stem)
+    cat(country, ": wrote ", file_stem, " (.png and .pdf)\n", sep = "")
+  }
+  if ("share" %in% charts) {
+    file_stem <- paste0(stem, "export_share", file_suffix)
+    save_chart(share_chart(sections, country), file_stem)
+    cat(country, ": wrote ", file_stem, " (.png and .pdf)\n", sep = "")
+  }
 }
