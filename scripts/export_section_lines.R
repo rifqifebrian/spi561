@@ -34,12 +34,17 @@ names_file <- "data/sitc2_names.csv"
 
 first_year <- 1964
 last_year  <- 2024
-charts     <- c("value", "share")   # which charts to draw
+charts     <- c("value", "share")   # which charts to draw (see below)
 
+# Chart types:
+#   value      = export value, each panel with its own vertical scale
+#   value_same = export value, the same vertical scale in every panel
+#   share      = share of total exports
+#
 # Optional command-line arguments: first year, last year, which charts
-# ("value", "share" or "value,share") and which countries, e.g.
+# (comma-separated, e.g. "value,share") and which countries, e.g.
 #   Rscript scripts/export_section_lines.R 1966 1995 share
-#   Rscript scripts/export_section_lines.R 1966 1990 value,share Malaysia
+#   Rscript scripts/export_section_lines.R 1966 1990 value_same Malaysia
 # For a period other than the default, the years are added to the file names
 # (e.g. output/mys_sitc1_export_share_1966_1995.png).
 args <- commandArgs(trailingOnly = TRUE)
@@ -120,12 +125,22 @@ save_chart <- function(plot, file_stem) {
 
 # ---- 4. Chart 1: export value, one panel per section ------------------------
 
-# Each panel has its own y-axis: sections differ by two orders of magnitude,
-# and a shared axis would flatten the small ones.
-value_chart <- function(sections, country) {
+# same_scale = FALSE: each panel has its own y-axis. Sections differ by two
+#   orders of magnitude, and a shared axis flattens the small ones.
+# same_scale = TRUE: one y-axis for all panels, so sizes compare directly;
+#   the other nine sections are drawn in grey behind, as in the share chart.
+value_chart <- function(sections, country, same_scale = FALSE) {
+  background <- sections %>%
+    rename(other_section = panel) %>%
+    select(year, value_bn, other_section)
+
   ggplot(sections, aes(x = year, y = value_bn)) +
+    { if (same_scale) geom_line(data = background,
+                                aes(group = other_section),
+                                colour = context_colour, linewidth = 0.35) } +
     geom_line(colour = value_colour, linewidth = 0.7) +
-    facet_wrap(~ panel, ncol = 2, scales = "free_y",
+    facet_wrap(~ panel, ncol = 2,
+               scales = if (same_scale) "fixed" else "free_y",
                labeller = label_wrap_gen(width = 50)) +
     year_axis +
     scale_y_continuous(labels = scales::label_comma(),  # decimals chosen per panel
@@ -133,7 +148,11 @@ value_chart <- function(sections, country) {
                        expand = expansion(mult = c(0, 0.08))) +
     labs(title    = sprintf("%s: exports by SITC section, %d-%d",
                             country, first_year, last_year),
-         subtitle = "Export value, US$ billion. Each panel has its own vertical scale.",
+         subtitle = if (same_scale) {
+           "Export value, US$ billion. Same vertical scale in every panel. Grey lines: the other nine sections."
+         } else {
+           "Export value, US$ billion. Each panel has its own vertical scale."
+         },
          x = NULL, y = "US$ billion",
          caption = source_note) +
     chart_theme
@@ -179,6 +198,11 @@ for (i in seq_len(nrow(countries))) {
   if ("value" %in% charts) {
     file_stem <- paste0(stem, "export_value", file_suffix)
     save_chart(value_chart(sections, country), file_stem)
+    cat(country, ": wrote ", file_stem, " (.png and .pdf)\n", sep = "")
+  }
+  if ("value_same" %in% charts) {
+    file_stem <- paste0(stem, "export_value_same_scale", file_suffix)
+    save_chart(value_chart(sections, country, same_scale = TRUE), file_stem)
     cat(country, ": wrote ", file_stem, " (.png and .pdf)\n", sep = "")
   }
   if ("share" %in% charts) {

@@ -105,6 +105,13 @@ charts (export value lines are orange, export share lines blue):
 Rscript scripts/export_section_lines.R 1966 1990 value,share Malaysia
 ```
 
+Use `value_same` for an export value chart with the same vertical scale in
+every panel (written as `..._export_value_same_scale_...`):
+
+```
+Rscript scripts/export_section_lines.R 1966 1990 value_same Malaysia
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```
