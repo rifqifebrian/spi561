@@ -88,7 +88,9 @@ or `idn_`), two small-multiple line charts with one panel per section:
   panels on the same scale, with the other nine sections in grey behind.
 
 Add a row to the `countries` table at the top of the script to chart another
-country.
+country. If the years asked for go beyond the data (Malaysia starts in 1964,
+Indonesia in 1962), the charts start at the first year with data, and titles
+and file names show the years actually covered.
 
 To chart a shorter period, give the first and last year (and optionally
 `share` or `value` to draw only that chart). The years are added to the file

@@ -211,7 +211,7 @@ value_chart <- function(sections, country, same_scale = FALSE) {
                        limits = c(0, NA),
                        expand = expansion(mult = c(0, 0.08))) +
     labs(title    = sprintf("%s: exports by %s, %d-%d",
-                            country, panel_words, first_year, last_year),
+                            country, panel_words, data_from, data_to),
          subtitle = if (same_scale) {
            paste0(intro, "Export value, US$ billion. Same vertical scale in every panel. Grey lines: ",
                   other_words, ".")
@@ -245,7 +245,7 @@ share_chart <- function(sections, country) {
                        limits = c(0, NA),
                        expand = expansion(mult = c(0, 0.05))) +
     labs(title    = sprintf("%s: share of total exports by %s, %d-%d",
-                            country, panel_words, first_year, last_year),
+                            country, panel_words, data_from, data_to),
          subtitle = paste0(intro, "Share of total goods exports in each year. Grey lines: ",
                            other_words, "."),
          x = NULL, y = "Share of total exports",
@@ -268,6 +268,15 @@ for (i in seq_len(nrow(countries))) {
     sections <- read_panels(countries$input_file_4digit[i], digits = 4)
   } else {
     sections <- read_panels(countries$input_file[i], digits = 2)
+  }
+
+  # Years actually in the data (the file may start later than first_year).
+  # Titles and file names show these, not the years asked for.
+  data_from <- min(sections$year)
+  data_to   <- max(sections$year)
+  if (file_suffix != "") file_suffix <- sprintf("_%d_%d", data_from, data_to)
+  if (data_from > first_year || data_to < last_year) {
+    cat(country, ": data cover ", data_from, "-", data_to, " only\n", sep = "")
   }
 
   if ("value" %in% charts) {
