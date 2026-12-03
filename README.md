@@ -130,6 +130,15 @@ Names of the division 77 subgroups are in `data/sitc2_names.csv`:
 Rscript scripts/export_section_lines.R 1970 2024 value,value_same,share Malaysia 77
 ```
 
+A sixth argument sets the digits of the panels. `7 4` shows section 7 by
+4-digit subgroup (file names `sitc7_4digit_`). A section has too many
+subgroups for one page (159 in section 7), so the chart shows the 15 largest
+over the period and adds the rest up in one "Other" panel:
+
+```
+Rscript scripts/export_section_lines.R 1970 1990 value,value_same,share Malaysia 7 4
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```

@@ -44,6 +44,12 @@ charts     <- c("value", "share")   # which charts to draw (see below)
 section    <- NA    # NA  = one panel per 1-digit section
                     # "7" = one panel per 2-digit division of section 7
                     # "77" = one panel per 4-digit subgroup of division 77
+panel_digits <- NA  # digits of the codes in the panels; NA = 2 for a section,
+                    # 4 for a division. 4 with a section ("7") = 4-digit
+                    # subgroups of the whole section (needs the 4-digit file).
+max_panels <- 25    # with more subgroups than this, keep the largest ...
+top_n      <- 15    # ... top_n (by total value over the period) and add up
+                    # the rest into one "Other" panel
 
 # Chart types:
 #   value      = export value, each panel with its own vertical scale
@@ -51,12 +57,13 @@ section    <- NA    # NA  = one panel per 1-digit section
 #   share      = share of total exports
 #
 # Optional command-line arguments: first year, last year, which charts
-# (comma-separated, e.g. "value,share"), which countries, and a section to
-# break into its divisions, e.g.
+# (comma-separated, e.g. "value,share"), which countries, a section to
+# break into its divisions, and the digits of the panel codes, e.g.
 #   Rscript scripts/export_section_lines.R 1966 1995 share
 #   Rscript scripts/export_section_lines.R 1966 1990 value_same Malaysia
 #   Rscript scripts/export_section_lines.R 1970 2024 value,share Malaysia 7
 #   Rscript scripts/export_section_lines.R 1970 2024 value,share Malaysia 77
+#   Rscript scripts/export_section_lines.R 1970 1990 value,share Malaysia 7 4
 # For a period other than the default, the years are added to the file names
 # (e.g. output/mys_sitc1_export_share_1966_1995.png).
 args <- commandArgs(trailingOnly = TRUE)
@@ -71,6 +78,10 @@ if (length(args) >= 4) {
   countries <- countries %>% filter(country %in% strsplit(args[4], ",")[[1]])
 }
 if (length(args) >= 5) section <- args[5]
+if (length(args) >= 6) panel_digits <- as.integer(args[6])
+if (is.na(panel_digits)) {
+  panel_digits <- if (!is.na(section) && nchar(section) == 2) 4 else 2
+}
 
 value_colour   <- "#eb6834"   # orange: line in the export value chart
 share_colour   <- "#2a78d6"   # blue: highlighted section in the share chart
@@ -109,14 +120,34 @@ read_panels <- function(input_file, digits) {
       mutate(code = product)
   }
 
+  # Too many codes for readable panels: keep the largest over the whole
+  # period and add up the rest into one "Other" panel.
+  n_codes <- n_distinct(panels$code)
+  if (n_codes > max_panels) {
+    largest <- panels %>%
+      group_by(code) %>%
+      summarise(period_total = sum(export_value), .groups = "drop") %>%
+      slice_max(period_total, n = top_n, with_ties = FALSE) %>%
+      pull(code)
+    panels <- panels %>% mutate(code = if_else(code %in% largest, code, "Other"))
+    other_name <- sprintf("Other %d subgroups combined", n_codes - top_n)
+  } else {
+    other_name <- NA
+  }
+
   panels %>%
     group_by(year, code) %>%
     summarise(export_value = sum(export_value), .groups = "drop") %>%
     left_join(totals, by = "year") %>%
     mutate(share_pct = 100 * export_value / total) %>%
     left_join(sitc_names, by = "code") %>%
-    # Panel title, e.g. "7  Machinery and transport equipment"
-    mutate(panel = factor(paste0(code, "  ", name)),
+    mutate(name = case_when(code == "Other" ~ other_name,
+                            is.na(name)     ~ "(name not in data/sitc2_names.csv)",
+                            TRUE            ~ name),
+           # Panel title, e.g. "7  Machinery and transport equipment";
+           # the "Other" panel comes last.
+           panel = if_else(code == "Other", name, paste0(code, "  ", name)),
+           panel = factor(panel, levels = unique(panel[order(code == "Other", code)])),
            value_bn = export_value / 1e9)
 }
 
@@ -126,36 +157,44 @@ if (is.na(section)) {
   intro       <- ""
   other_words <- "the other nine sections"
   file_level  <- "sitc1_"
-} else if (nchar(section) == 1) {
+} else if (panel_digits == 2) {
   section_name <- sitc_names$name[sitc_names$code == section]
   panel_words  <- "SITC division"
   intro        <- sprintf("Section %s, %s. ", section, section_name)
   other_words  <- sprintf("the other divisions of section %s", section)
   file_level   <- sprintf("sitc%s_", section)
-} else {
+} else if (nchar(section) == 2) {
   section_name <- sitc_names$name[sitc_names$code == section]
   panel_words  <- "SITC 4-digit subgroup"
   intro        <- sprintf("Division %s, %s. ", section, section_name)
   other_words  <- sprintf("the other subgroups of division %s", section)
   file_level   <- sprintf("sitc%s_", section)
+} else {
+  # 4-digit subgroups of a whole section (largest ones + "Other").
+  section_name <- sitc_names$name[sitc_names$code == section]
+  panel_words  <- "SITC 4-digit subgroup"
+  intro        <- sprintf("Section %s, %s: the %d largest subgroups over the period. ",
+                          section, section_name, top_n)
+  other_words  <- "the other panels"
+  file_level   <- sprintf("sitc%s_4digit_", section)
 }
 
-# Layout: 2 columns for up to 10 panels; 5 columns and a bigger page for more.
-panel_cols   <- 2
-wrap_width   <- 50
-chart_width  <- 10
-chart_height <- 8.5
-if (!is.na(section) && nchar(section) == 2) {
-  panel_cols   <- 5
-  wrap_width   <- 28
-  chart_width  <- 15
-  chart_height <- 11
+# Layout: 2 columns for up to 10 panels, 4 for up to 16, 5 for more
+# (set for each chart in section 6, once the number of panels is known).
+set_layout <- function(n_panels) {
+  if (n_panels <= 10) {
+    list(cols = 2, wrap = 50, width = 10, height = 8.5, xgap = 10)
+  } else if (n_panels <= 16) {
+    list(cols = 4, wrap = 32, width = 14, height = 10, xgap = 24)
+  } else {
+    list(cols = 5, wrap = 28, width = 15, height = 11, xgap = 10)
+  }
 }
 
 
 # ---- 3. A shared look for all charts ----------------------------------------
 
-chart_theme <- theme_minimal(base_size = 10) +
+base_chart_theme <- theme_minimal(base_size = 10) +
   theme(
     panel.grid.minor   = element_blank(),
     panel.grid.major.x = element_blank(),
@@ -259,8 +298,8 @@ share_chart <- function(sections, country) {
 for (i in seq_len(nrow(countries))) {
   country  <- countries$country[i]
   stem     <- paste0(countries$output_stem[i], file_level)
-  if (!is.na(section) && nchar(section) == 2) {
-    # Subgroups of a 2-digit division come from the 4-digit file.
+  if (panel_digits == 4) {
+    # 4-digit subgroups come from the 4-digit file.
     if (is.na(countries$input_file_4digit[i])) {
       cat(country, ": no 4-digit data file, skipped\n", sep = "")
       next
@@ -269,6 +308,14 @@ for (i in seq_len(nrow(countries))) {
   } else {
     sections <- read_panels(countries$input_file[i], digits = 2)
   }
+
+  layout       <- set_layout(n_distinct(sections$panel))
+  panel_cols   <- layout$cols
+  wrap_width   <- layout$wrap
+  chart_width  <- layout$width
+  chart_height <- layout$height
+  # Wider gaps between columns keep the end years of neighbouring panels apart.
+  chart_theme  <- base_chart_theme + theme(panel.spacing.x = unit(layout$xgap, "pt"))
 
   # Years actually in the data (the file may start later than first_year).
   # Titles and file names show these, not the years asked for.
