@@ -120,6 +120,14 @@ the country's total exports:
 Rscript scripts/export_section_lines.R 1970 2024 value,value_same,share Malaysia 7
 ```
 
+A two-digit code breaks that division into its 4-digit subgroups, read from
+`data/export_mys4.csv` (Malaysia only; 5 panels per row on a larger page).
+Names of the division 77 subgroups are in `data/sitc2_names.csv`:
+
+```
+Rscript scripts/export_section_lines.R 1970 2024 value,value_same,share Malaysia 77
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```

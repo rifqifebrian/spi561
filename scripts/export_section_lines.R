@@ -6,11 +6,15 @@
 # Input : data/export_mys2.csv    (Harvard Atlas download, Malaysia)
 #         data/export_idn2.csv    (Harvard Atlas download, Indonesia)
 #                                 one row per SITC 2-digit division x year
-#         data/sitc2_names.csv    (names of SITC sections and divisions)
+#         data/export_mys4.csv    (Malaysia, SITC 4-digit subgroups; used only
+#                                 to break a 2-digit division into subgroups)
+#         data/sitc2_names.csv    (names of SITC sections, divisions and the
+#                                 4-digit subgroups of division 77)
 # Output, per country (prefix mys_ or idn_):
 #         output/<prefix>sitc1_export_value.png / .pdf   (all sections)
 #         output/<prefix>sitc1_export_share.png / .pdf
 #         output/<prefix>sitc7_export_value.png / .pdf   (divisions of section 7)
+#         output/<prefix>sitc77_export_value.png / .pdf  (4-digit subgroups of division 77)
 #
 # Run from the repository root:
 #   Rscript scripts/export_section_lines.R
@@ -27,9 +31,9 @@ library(ggplot2)
 
 # One row per country: its name, its data file, and the start of its file names.
 countries <- tribble(
-  ~country,    ~input_file,             ~output_stem,
-  "Malaysia",  "data/export_mys2.csv",  "output/mys_",
-  "Indonesia", "data/export_idn2.csv",  "output/idn_"
+  ~country,    ~input_file,             ~input_file_4digit,     ~output_stem,
+  "Malaysia",  "data/export_mys2.csv",  "data/export_mys4.csv", "output/mys_",
+  "Indonesia", "data/export_idn2.csv",  NA,                     "output/idn_"
 )
 
 names_file <- "data/sitc2_names.csv"
@@ -37,7 +41,9 @@ names_file <- "data/sitc2_names.csv"
 first_year <- 1964
 last_year  <- 2024
 charts     <- c("value", "share")   # which charts to draw (see below)
-section    <- NA    # NA = one panel per section; "7" = one panel per division of section 7
+section    <- NA    # NA  = one panel per 1-digit section
+                    # "7" = one panel per 2-digit division of section 7
+                    # "77" = one panel per 4-digit subgroup of division 77
 
 # Chart types:
 #   value      = export value, each panel with its own vertical scale
@@ -50,6 +56,7 @@ section    <- NA    # NA = one panel per section; "7" = one panel per division o
 #   Rscript scripts/export_section_lines.R 1966 1995 share
 #   Rscript scripts/export_section_lines.R 1966 1990 value_same Malaysia
 #   Rscript scripts/export_section_lines.R 1970 2024 value,share Malaysia 7
+#   Rscript scripts/export_section_lines.R 1970 2024 value,share Malaysia 77
 # For a period other than the default, the years are added to the file names
 # (e.g. output/mys_sitc1_export_share_1966_1995.png).
 args <- commandArgs(trailingOnly = TRUE)
@@ -75,14 +82,16 @@ text_colour    <- "#52514e"
 
 sitc_names <- read_csv(names_file, col_types = cols(.default = col_character()))
 
-read_panels <- function(input_file) {
+# digits = 2 for a file of 2-digit divisions, 4 for a file of 4-digit subgroups.
+read_panels <- function(input_file, digits) {
   exports <- read_csv(input_file,
                       col_types = cols(product_sitc_code = col_character())) %>%
     filter(year >= first_year, year <= last_year) %>%
-    # Every code is a 2-digit SITC division, but the Atlas drops the leading
-    # zero ("5" is division 05). The section is the first digit of "05" -> "0".
-    mutate(division = sprintf("%02d", as.integer(product_sitc_code)),
-           section  = substr(division, 1, 1))
+    # The Atlas drops the leading zero of SITC codes ("5" is division 05,
+    # "111" is subgroup 0111), so pad the codes back to their full length.
+    # The section is the first digit ("05" -> "0").
+    mutate(product = sprintf(paste0("%0", digits, "d"), as.integer(product_sitc_code)),
+           section = substr(product, 1, 1))
 
   # Total exports of each year, over all products (for the shares).
   totals <- exports %>%
@@ -93,8 +102,11 @@ read_panels <- function(input_file) {
     # One panel per section: add up its divisions.
     panels <- exports %>% mutate(code = section)
   } else {
-    # One panel per division of the chosen section.
-    panels <- exports %>% filter(section == !!section) %>% mutate(code = division)
+    # One panel per product code that starts with the chosen code
+    # (divisions of section "7", or subgroups of division "77").
+    panels <- exports %>%
+      filter(startsWith(product, !!section)) %>%
+      mutate(code = product)
   }
 
   panels %>%
@@ -114,12 +126,30 @@ if (is.na(section)) {
   intro       <- ""
   other_words <- "the other nine sections"
   file_level  <- "sitc1_"
-} else {
+} else if (nchar(section) == 1) {
   section_name <- sitc_names$name[sitc_names$code == section]
   panel_words  <- "SITC division"
   intro        <- sprintf("Section %s, %s. ", section, section_name)
   other_words  <- sprintf("the other divisions of section %s", section)
   file_level   <- sprintf("sitc%s_", section)
+} else {
+  section_name <- sitc_names$name[sitc_names$code == section]
+  panel_words  <- "SITC 4-digit subgroup"
+  intro        <- sprintf("Division %s, %s. ", section, section_name)
+  other_words  <- sprintf("the other subgroups of division %s", section)
+  file_level   <- sprintf("sitc%s_", section)
+}
+
+# Layout: 2 columns for up to 10 panels; 5 columns and a bigger page for more.
+panel_cols   <- 2
+wrap_width   <- 50
+chart_width  <- 10
+chart_height <- 8.5
+if (!is.na(section) && nchar(section) == 2) {
+  panel_cols   <- 5
+  wrap_width   <- 28
+  chart_width  <- 15
+  chart_height <- 11
 }
 
 
@@ -152,7 +182,7 @@ source_note <- paste0(
 save_chart <- function(plot, file_stem) {
   for (ext in c("png", "pdf")) {
     ggsave(paste0(file_stem, ".", ext), plot,
-           width = 10, height = 8.5, dpi = 200, bg = "white")
+           width = chart_width, height = chart_height, dpi = 200, bg = "white")
   }
 }
 
@@ -173,9 +203,9 @@ value_chart <- function(sections, country, same_scale = FALSE) {
                                 aes(group = other_section),
                                 colour = context_colour, linewidth = 0.35) } +
     geom_line(colour = value_colour, linewidth = 0.7) +
-    facet_wrap(~ panel, ncol = 2,
+    facet_wrap(~ panel, ncol = panel_cols,
                scales = if (same_scale) "fixed" else "free_y",
-               labeller = label_wrap_gen(width = 50)) +
+               labeller = label_wrap_gen(width = wrap_width)) +
     year_axis +
     scale_y_continuous(labels = scales::label_comma(),  # decimals chosen per panel
                        limits = c(0, NA),
@@ -208,8 +238,8 @@ share_chart <- function(sections, country) {
               aes(group = other_section),
               colour = context_colour, linewidth = 0.35) +
     geom_line(colour = share_colour, linewidth = 0.8) +
-    facet_wrap(~ panel, ncol = 2,
-               labeller = label_wrap_gen(width = 50)) +
+    facet_wrap(~ panel, ncol = panel_cols,
+               labeller = label_wrap_gen(width = wrap_width)) +
     year_axis +
     scale_y_continuous(labels = function(x) paste0(x, "%"),
                        limits = c(0, NA),
@@ -229,7 +259,16 @@ share_chart <- function(sections, country) {
 for (i in seq_len(nrow(countries))) {
   country  <- countries$country[i]
   stem     <- paste0(countries$output_stem[i], file_level)
-  sections <- read_panels(countries$input_file[i])
+  if (!is.na(section) && nchar(section) == 2) {
+    # Subgroups of a 2-digit division come from the 4-digit file.
+    if (is.na(countries$input_file_4digit[i])) {
+      cat(country, ": no 4-digit data file, skipped\n", sep = "")
+      next
+    }
+    sections <- read_panels(countries$input_file_4digit[i], digits = 4)
+  } else {
+    sections <- read_panels(countries$input_file[i], digits = 2)
+  }
 
   if ("value" %in% charts) {
     file_stem <- paste0(stem, "export_value", file_suffix)
