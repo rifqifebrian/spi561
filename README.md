@@ -112,6 +112,14 @@ every panel (written as `..._export_value_same_scale_...`):
 Rscript scripts/export_section_lines.R 1966 1990 value_same Malaysia
 ```
 
+A fifth argument breaks one section into its 2-digit divisions, one panel per
+division (file names use `sitc7_` instead of `sitc1_`). Shares stay shares of
+the country's total exports:
+
+```
+Rscript scripts/export_section_lines.R 1970 2024 value,value_same,share Malaysia 7
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```

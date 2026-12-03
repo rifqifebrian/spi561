@@ -1,14 +1,16 @@
 # =============================================================================
 # Line charts of exports by 1-digit SITC (Rev. 2) section, by year,
-# for Malaysia and Indonesia.
+# for Malaysia and Indonesia. Can also break one section into its 2-digit
+# divisions (e.g. section 7 -> divisions 71, 72, ..., 79).
 #
 # Input : data/export_mys2.csv    (Harvard Atlas download, Malaysia)
 #         data/export_idn2.csv    (Harvard Atlas download, Indonesia)
 #                                 one row per SITC 2-digit division x year
 #         data/sitc2_names.csv    (names of SITC sections and divisions)
 # Output, per country (prefix mys_ or idn_):
-#         output/<prefix>sitc1_export_value.png / .pdf
+#         output/<prefix>sitc1_export_value.png / .pdf   (all sections)
 #         output/<prefix>sitc1_export_share.png / .pdf
+#         output/<prefix>sitc7_export_value.png / .pdf   (divisions of section 7)
 #
 # Run from the repository root:
 #   Rscript scripts/export_section_lines.R
@@ -26,8 +28,8 @@ library(ggplot2)
 # One row per country: its name, its data file, and the start of its file names.
 countries <- tribble(
   ~country,    ~input_file,             ~output_stem,
-  "Malaysia",  "data/export_mys2.csv",  "output/mys_sitc1_",
-  "Indonesia", "data/export_idn2.csv",  "output/idn_sitc1_"
+  "Malaysia",  "data/export_mys2.csv",  "output/mys_",
+  "Indonesia", "data/export_idn2.csv",  "output/idn_"
 )
 
 names_file <- "data/sitc2_names.csv"
@@ -35,6 +37,7 @@ names_file <- "data/sitc2_names.csv"
 first_year <- 1964
 last_year  <- 2024
 charts     <- c("value", "share")   # which charts to draw (see below)
+section    <- NA    # NA = one panel per section; "7" = one panel per division of section 7
 
 # Chart types:
 #   value      = export value, each panel with its own vertical scale
@@ -42,9 +45,11 @@ charts     <- c("value", "share")   # which charts to draw (see below)
 #   share      = share of total exports
 #
 # Optional command-line arguments: first year, last year, which charts
-# (comma-separated, e.g. "value,share") and which countries, e.g.
+# (comma-separated, e.g. "value,share"), which countries, and a section to
+# break into its divisions, e.g.
 #   Rscript scripts/export_section_lines.R 1966 1995 share
 #   Rscript scripts/export_section_lines.R 1966 1990 value_same Malaysia
+#   Rscript scripts/export_section_lines.R 1970 2024 value,share Malaysia 7
 # For a period other than the default, the years are added to the file names
 # (e.g. output/mys_sitc1_export_share_1966_1995.png).
 args <- commandArgs(trailingOnly = TRUE)
@@ -58,34 +63,63 @@ if (length(args) >= 3) charts <- strsplit(args[3], ",")[[1]]
 if (length(args) >= 4) {
   countries <- countries %>% filter(country %in% strsplit(args[4], ",")[[1]])
 }
+if (length(args) >= 5) section <- args[5]
 
 value_colour   <- "#eb6834"   # orange: line in the export value chart
 share_colour   <- "#2a78d6"   # blue: highlighted section in the share chart
-context_colour <- "#d6d5d0"   # the other nine sections, in the background
+context_colour <- "#d6d5d0"   # the other panels' lines, in the background
 text_colour    <- "#52514e"
 
 
-# ---- 2. Read one country's data and add up divisions into sections ----------
+# ---- 2. Read one country's data: one row per panel (section or division) ----
 
 sitc_names <- read_csv(names_file, col_types = cols(.default = col_character()))
 
-read_sections <- function(input_file) {
-  read_csv(input_file,
-           col_types = cols(product_sitc_code = col_character())) %>%
+read_panels <- function(input_file) {
+  exports <- read_csv(input_file,
+                      col_types = cols(product_sitc_code = col_character())) %>%
     filter(year >= first_year, year <= last_year) %>%
     # Every code is a 2-digit SITC division, but the Atlas drops the leading
     # zero ("5" is division 05). The section is the first digit of "05" -> "0".
     mutate(division = sprintf("%02d", as.integer(product_sitc_code)),
-           section  = substr(division, 1, 1)) %>%
-    group_by(year, section) %>%
-    summarise(export_value = sum(export_value), .groups = "drop") %>%
+           section  = substr(division, 1, 1))
+
+  # Total exports of each year, over all products (for the shares).
+  totals <- exports %>%
     group_by(year) %>%
-    mutate(share_pct = 100 * export_value / sum(export_value)) %>%
-    ungroup() %>%
-    left_join(sitc_names, by = c("section" = "code")) %>%
+    summarise(total = sum(export_value), .groups = "drop")
+
+  if (is.na(section)) {
+    # One panel per section: add up its divisions.
+    panels <- exports %>% mutate(code = section)
+  } else {
+    # One panel per division of the chosen section.
+    panels <- exports %>% filter(section == !!section) %>% mutate(code = division)
+  }
+
+  panels %>%
+    group_by(year, code) %>%
+    summarise(export_value = sum(export_value), .groups = "drop") %>%
+    left_join(totals, by = "year") %>%
+    mutate(share_pct = 100 * export_value / total) %>%
+    left_join(sitc_names, by = "code") %>%
     # Panel title, e.g. "7  Machinery and transport equipment"
-    mutate(panel = factor(paste0(section, "  ", name)),
+    mutate(panel = factor(paste0(code, "  ", name)),
            value_bn = export_value / 1e9)
+}
+
+# Words used in titles and file names, depending on the panels.
+if (is.na(section)) {
+  panel_words <- "SITC section"
+  intro       <- ""
+  other_words <- "the other nine sections"
+  file_level  <- "sitc1_"
+} else {
+  section_name <- sitc_names$name[sitc_names$code == section]
+  panel_words  <- "SITC division"
+  intro        <- sprintf("Section %s, %s. ", section, section_name)
+  other_words  <- sprintf("the other divisions of section %s", section)
+  file_level   <- sprintf("sitc%s_", section)
 }
 
 
@@ -146,12 +180,13 @@ value_chart <- function(sections, country, same_scale = FALSE) {
     scale_y_continuous(labels = scales::label_comma(),  # decimals chosen per panel
                        limits = c(0, NA),
                        expand = expansion(mult = c(0, 0.08))) +
-    labs(title    = sprintf("%s: exports by SITC section, %d-%d",
-                            country, first_year, last_year),
+    labs(title    = sprintf("%s: exports by %s, %d-%d",
+                            country, panel_words, first_year, last_year),
          subtitle = if (same_scale) {
-           "Export value, US$ billion. Same vertical scale in every panel. Grey lines: the other nine sections."
+           paste0(intro, "Export value, US$ billion. Same vertical scale in every panel. Grey lines: ",
+                  other_words, ".")
          } else {
-           "Export value, US$ billion. Each panel has its own vertical scale."
+           paste0(intro, "Export value, US$ billion. Each panel has its own vertical scale.")
          },
          x = NULL, y = "US$ billion",
          caption = source_note) +
@@ -179,9 +214,10 @@ share_chart <- function(sections, country) {
     scale_y_continuous(labels = function(x) paste0(x, "%"),
                        limits = c(0, NA),
                        expand = expansion(mult = c(0, 0.05))) +
-    labs(title    = sprintf("%s: share of total exports by SITC section, %d-%d",
-                            country, first_year, last_year),
-         subtitle = "Share of total goods exports in each year. Grey lines: the other nine sections.",
+    labs(title    = sprintf("%s: share of total exports by %s, %d-%d",
+                            country, panel_words, first_year, last_year),
+         subtitle = paste0(intro, "Share of total goods exports in each year. Grey lines: ",
+                           other_words, "."),
          x = NULL, y = "Share of total exports",
          caption = source_note) +
     chart_theme
@@ -192,8 +228,8 @@ share_chart <- function(sections, country) {
 
 for (i in seq_len(nrow(countries))) {
   country  <- countries$country[i]
-  stem     <- countries$output_stem[i]
-  sections <- read_sections(countries$input_file[i])
+  stem     <- paste0(countries$output_stem[i], file_level)
+  sections <- read_panels(countries$input_file[i])
 
   if ("value" %in% charts) {
     file_stem <- paste0(stem, "export_value", file_suffix)
