@@ -146,6 +146,13 @@ A country name with a space needs quotes:
 Rscript scripts/export_section_lines.R 1960 2024 value,value_same,share "Viet Nam"
 ```
 
+Viet Nam also has 4-digit data (`data/export_vnm4.csv`), so its sections can be
+broken down the same way, e.g. section 8:
+
+```
+Rscript scripts/export_section_lines.R 1960 2024 value,value_same,share "Viet Nam" 8 4
+```
+
 ```
 Rscript scripts/export_section_lines.R
 ```
