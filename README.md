@@ -75,12 +75,13 @@ it into your own document (it needs `array`, `booktabs`, `longtable` and
 compiles them. Edit the settings at the top of the script to add Viet Nam or
 change the years. Requires the `dplyr`, `tidyr` and `readr` R packages.
 
-## Line charts by SITC section (Malaysia and Indonesia, 1964-2024)
+## Line charts by SITC section (Malaysia, Indonesia and Viet Nam)
 
 `scripts/export_section_lines.R` adds up the 2-digit divisions in
-`data/export_mys2.csv` (Malaysia) and `data/export_idn2.csv` (Indonesia) into
-the ten 1-digit SITC sections and draws, for each country (file prefix `mys_`
-or `idn_`), two small-multiple line charts with one panel per section:
+`data/export_mys2.csv` (Malaysia), `data/export_idn2.csv` (Indonesia) and
+`data/export_vnm2.csv` (Viet Nam) into
+the ten 1-digit SITC sections and draws, for each country (file prefix `mys_`,
+`idn_` or `vnm_`), two small-multiple line charts with one panel per section:
 
 - `output/<prefix>sitc1_export_value.png/.pdf`: export value in US$ billion,
   each panel on its own vertical scale;
@@ -89,7 +90,7 @@ or `idn_`), two small-multiple line charts with one panel per section:
 
 Add a row to the `countries` table at the top of the script to chart another
 country. If the years asked for go beyond the data (Malaysia starts in 1964,
-Indonesia in 1962), the charts start at the first year with data, and titles
+Indonesia and Viet Nam in 1962), the charts start at the first year with data, and titles
 and file names show the years actually covered.
 
 To chart a shorter period, give the first and last year (and optionally
@@ -137,6 +138,12 @@ over the period and adds the rest up in one "Other" panel:
 
 ```
 Rscript scripts/export_section_lines.R 1970 1990 value,value_same,share Malaysia 7 4
+```
+
+A country name with a space needs quotes:
+
+```
+Rscript scripts/export_section_lines.R 1960 2024 value,value_same,share "Viet Nam"
 ```
 
 ```

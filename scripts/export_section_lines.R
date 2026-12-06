@@ -33,7 +33,8 @@ library(ggplot2)
 countries <- tribble(
   ~country,    ~input_file,             ~input_file_4digit,     ~output_stem,
   "Malaysia",  "data/export_mys2.csv",  "data/export_mys4.csv", "output/mys_",
-  "Indonesia", "data/export_idn2.csv",  NA,                     "output/idn_"
+  "Indonesia", "data/export_idn2.csv",  NA,                     "output/idn_",
+  "Viet Nam",  "data/export_vnm2.csv",  NA,                     "output/vnm_"
 )
 
 names_file <- "data/sitc2_names.csv"
