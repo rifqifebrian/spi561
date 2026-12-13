@@ -140,6 +140,14 @@ over the period and adds the rest up in one "Other" panel:
 Rscript scripts/export_section_lines.R 1970 1990 value,value_same,share Malaysia 7 4
 ```
 
+The chart type `share_within` shows each panel as a share of the chosen
+section's (or division's) own exports, so the panels add up to 100% each year
+(file names `..._export_share_of_section_...`):
+
+```
+Rscript scripts/export_section_lines.R 1970 1990 share_within Malaysia 7 4
+```
+
 A country name with a space needs quotes:
 
 ```

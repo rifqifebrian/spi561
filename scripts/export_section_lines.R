@@ -56,6 +56,8 @@ top_n      <- 15    # ... top_n (by total value over the period) and add up
 #   value      = export value, each panel with its own vertical scale
 #   value_same = export value, the same vertical scale in every panel
 #   share      = share of total exports
+#   share_within = share of the chosen section's (or division's) own exports,
+#                  so the panels add up to 100% each year (needs a section)
 #
 # Optional command-line arguments: first year, last year, which charts
 # (comma-separated, e.g. "value,share"), which countries, a section to
@@ -141,6 +143,11 @@ read_panels <- function(input_file, digits) {
     summarise(export_value = sum(export_value), .groups = "drop") %>%
     left_join(totals, by = "year") %>%
     mutate(share_pct = 100 * export_value / total) %>%
+    # Share of the panels' own sum, i.e. of the chosen section or division
+    # (all its codes are in the panels, "Other" included).
+    group_by(year) %>%
+    mutate(share_within_pct = 100 * export_value / sum(export_value)) %>%
+    ungroup() %>%
     left_join(sitc_names, by = "code") %>%
     mutate(name = case_when(code == "Other" ~ other_name,
                             is.na(name)     ~ "(name not in data/sitc2_names.csv)",
@@ -268,7 +275,13 @@ value_chart <- function(sections, country, same_scale = FALSE) {
 
 # The grey lines are the other nine sections, so each panel shows where its
 # section stands relative to the rest.
-share_chart <- function(sections, country) {
+share_chart <- function(sections, country, within = FALSE) {
+  # within = TRUE: share of the chosen section's (or division's) exports.
+  if (within) {
+    sections <- sections %>% mutate(share_pct = share_within_pct)
+    group_words <- if (nchar(section) == 1) paste("section", section)
+                   else paste("division", section)
+  }
   background <- sections %>%
     rename(other_section = panel) %>%
     select(year, share_pct, other_section)
@@ -284,11 +297,23 @@ share_chart <- function(sections, country) {
     scale_y_continuous(labels = function(x) paste0(x, "%"),
                        limits = c(0, NA),
                        expand = expansion(mult = c(0, 0.05))) +
-    labs(title    = sprintf("%s: share of total exports by %s, %d-%d",
-                            country, panel_words, data_from, data_to),
-         subtitle = paste0(intro, "Share of total goods exports in each year. Grey lines: ",
+    labs(title    = if (within) {
+                      sprintf("%s: share of %s exports by %s, %d-%d",
+                              country, group_words, panel_words, data_from, data_to)
+                    } else {
+                      sprintf("%s: share of total exports by %s, %d-%d",
+                              country, panel_words, data_from, data_to)
+                    },
+         subtitle = paste0(intro,
+                           if (within) {
+                             paste0("Share of ", group_words, " exports in each year ",
+                                    "(the panels add up to 100%). Grey lines: ")
+                           } else {
+                             "Share of total goods exports in each year. Grey lines: "
+                           },
                            other_words, "."),
-         x = NULL, y = "Share of total exports",
+         x = NULL,
+         y = if (within) paste("Share of", group_words, "exports") else "Share of total exports",
          caption = source_note) +
     chart_theme
 }
@@ -341,5 +366,15 @@ for (i in seq_len(nrow(countries))) {
     file_stem <- paste0(stem, "export_share", file_suffix)
     save_chart(share_chart(sections, country), file_stem)
     cat(country, ": wrote ", file_stem, " (.png and .pdf)\n", sep = "")
+  }
+  if ("share_within" %in% charts) {
+    if (is.na(section)) {
+      cat(country, ": share_within needs a section or division, skipped\n", sep = "")
+    } else {
+      level <- if (nchar(section) == 1) "section" else "division"
+      file_stem <- paste0(stem, "export_share_of_", level, file_suffix)
+      save_chart(share_chart(sections, country, within = TRUE), file_stem)
+      cat(country, ": wrote ", file_stem, " (.png and .pdf)\n", sep = "")
+    }
   }
 }
