@@ -74,3 +74,27 @@ it into your own document (it needs `array`, `booktabs`, `longtable` and
 `pdflscape`). `output/export_share_document.tex` is a minimal wrapper that
 compiles them. Edit the settings at the top of the script to add Viet Nam or
 change the years. Requires the `dplyr`, `tidyr` and `readr` R packages.
+
+## Indonesia GDP by industry, quarterly (BPS, 2022-2026)
+
+`scripts/combine_pdb_lapangan_usaha.py` combines the yearly BPS workbooks
+*[Seri 2010] PDB Menurut Lapangan Usaha* (one file per year, Milyar Rupiah)
+into two datasets: one at **Harga Konstan 2010** (constant 2010 prices) and
+one at **Harga Berlaku** (current prices). In each, the 65 industry rows
+(*lapangan usaha*, in BPS's order and wording) run down the side and every
+year's Triwulan I-IV and Tahunan run across.
+
+```
+python3 scripts/combine_pdb_lapangan_usaha.py \
+  Seri_2010_PDB_Menurut_Lapangan_Usaha_Seri_2010__20*.xlsx \
+  --out data/pdb_lapangan_usaha_2022_2026
+```
+
+It writes `data/pdb_lapangan_usaha_2022_2026.xlsx` (sheets `Harga Konstan 2010`
+and `Harga Berlaku`) and the same two tables as CSV,
+`data/pdb_lapangan_usaha_2022_2026_harga_konstan_2010.csv` and
+`data/pdb_lapangan_usaha_2022_2026_harga_berlaku.csv`. Figures are copied
+as published; *Tahunan* is BPS's annual figure, not a re-summed one. A
+figure BPS has not released yet (`-` in the source, as for 2026 Triwulan IV
+and Tahunan) is left empty. The script stops if the files' industry rows or
+headers differ.
