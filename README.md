@@ -98,3 +98,23 @@ as published; *Tahunan* is BPS's annual figure, not a re-summed one. A
 figure BPS has not released yet (`-` in the source, as for 2026 Triwulan IV
 and Tahunan) is left empty. The script stops if the files' industry rows or
 headers differ.
+
+### Line charts by sector
+
+`scripts/plot_pdb_sectors.py` draws one line chart per main sector (the 17
+lettered *lapangan usaha*, plus total GDP) from the combined table, at
+constant 2010 prices by default, in Rp triliun. Each panel has its own y-axis,
+starting at zero.
+
+```
+python3 scripts/plot_pdb_sectors.py \
+  --csv data/pdb_lapangan_usaha_2010_2026_harga_konstan_2010.csv \
+  --price "constant 2010 prices" --out output/pdb_konstan_2010
+```
+
+It writes `output/pdb_konstan_2010_tahunan.png`/`.pdf` (annual, with each
+sector's compound average growth) and `output/pdb_konstan_2010_triwulanan.png`/`.pdf`
+(quarterly, with the latest quarter's change on a year earlier). The annual
+chart stops at the last year BPS has a full-year figure for (2025 at the
+moment); the quarterly one runs to the latest quarter released. Requires
+`matplotlib`.
